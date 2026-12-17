@@ -15,6 +15,7 @@ import {
   RiLoader2Line,
   RiMapPinFill,
   RiRestaurant2Fill,
+  RiWallet3Fill,
   // RiWallet3Fill,
 } from "react-icons/ri";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
@@ -38,9 +39,7 @@ import ErrorStateUi from "../ErrorStateUi";
 import Loader from "../Loader";
 import EmptyStateUi from "../EmptyStateUi";
 import { useUIStore } from "@/lib/stores/uiStore";
-// import { useSession } from "@/lib/hooks/useSession";
 import { toast } from "sonner";
-// import { useWalletBalance } from "@/lib/hooks/queries/useWallet";
 import { useChargeWallet } from "@/lib/hooks/mutations/useChargeWallet";
 import { DeliveryType } from "@/lib/services/cart.service";
 import RestaurantNoteModal from "./RestaurantNoteModal";
@@ -50,6 +49,8 @@ import { fmtCurrency } from "@/lib/utils";
 import { useIsFetching } from "@tanstack/react-query";
 import RiderNoteModal from "./RiderNoteModal";
 import CouponSuccessModal from "./CouponSuccessModal";
+import { useWalletBalance } from "@/lib/hooks/queries/useWallet";
+import { useSession } from "@/lib/hooks/useSession";
 // import { useNotificationEvent } from "@/lib/hooks/useSocket";
 // import { useSuccessfulPaymentEvent } from "@/lib/hooks/useSocket";
 // import { useQueryClient } from "@tanstack/react-query";
@@ -91,7 +92,7 @@ const PageCheckOut = ({
   const [showConfirmPickup, setShowConfirmPickup] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
-    "DIGITAL_TRANSFER",
+    "WALLET",
   );
   const [isRemovingItemId, setIsRemovingItemId] = useState<string | null>(null);
   const [pendingQuantities, setPendingQuantities] = useState<
@@ -102,7 +103,7 @@ const PageCheckOut = ({
 
   // const openAddresses = useUIStore((s) => s.openAddresses);
   // const openOrderSuccess = useUIStore((s) => s.openOrderSuccess);
-  // const { isAuthenticated } = useSession();
+  const { isAuthenticated } = useSession();
 
   // API mutations
   const { mutate: clearCart, isPending: isClearingCart } = useClearCart();
@@ -112,8 +113,8 @@ const PageCheckOut = ({
   const { mutate: makePayment, isPending: isMakingPayment } = useMakePayment();
   const { mutate: chargeWallet, isPending: isChargingWallet } =
     useChargeWallet();
-  // const { data: balance, isLoading: isBalanceLoading } =
-  //   useWalletBalance(isAuthenticated);
+  const { data: balance, isLoading: isBalanceLoading } =
+    useWalletBalance(isAuthenticated);
   const isFetchingCheckout =
     useIsFetching({
       queryKey: ["checkoutPreview", vendorId, deliveryType],
@@ -143,7 +144,9 @@ const PageCheckOut = ({
   const cartAddress =
     checkoutData?.cart.addressSnapshot || errorCartData?.addressSnapshot;
   const cartId = checkoutData?.cart.id || errorCartData?.id;
-  const errorMessage = checkoutError?.message.includes("Vendor cannot deliver") && checkoutError.message;
+  const errorMessage =
+    checkoutError?.message.includes("Vendor cannot deliver") &&
+    checkoutError.message;
 
   // This effect listens to the debounced cart item quantity value
   useEffect(() => {
@@ -599,28 +602,27 @@ const PageCheckOut = ({
             </div>
 
             {/* Delivery vs Pickup */}
-            <div className="space-y-2">
-              <label className="flex items-center justify-between cursor-pointer">
+            <RadioGroup
+              value={deliveryType}
+              onValueChange={(v: Delivery) => handleDeliveryTypeChange(v)}
+              className="gap-2"
+            >
+              <label
+                onClick={() => handleDeliveryTypeChange("DELIVERY")}
+                className="flex items-center justify-between cursor-pointer select-none"
+              >
                 <span className="text-base leading-5">Delivery</span>
-                <RadioGroup
-                  value={deliveryType}
-                  onValueChange={(v: Delivery) => handleDeliveryTypeChange(v)}
-                  className="contents"
-                >
-                  <RadioGroupItem value="DELIVERY" />
-                </RadioGroup>
+                <RadioGroupItem value="DELIVERY" />
               </label>
-              <label className="flex items-center justify-between cursor-pointer">
+
+              <label
+                onClick={() => handleDeliveryTypeChange("PICKUP")}
+                className="flex items-center justify-between cursor-pointer select-none"
+              >
                 <span className="text-base leading-5">Pickup</span>
-                <RadioGroup
-                  value={deliveryType}
-                  onValueChange={(v: Delivery) => handleDeliveryTypeChange(v)}
-                  className="contents"
-                >
-                  <RadioGroupItem value="PICKUP" />
-                </RadioGroup>
+                <RadioGroupItem value="PICKUP" />
               </label>
-            </div>
+            </RadioGroup>
 
             <Separator className="my-4 sm:my-6" />
 
@@ -641,7 +643,9 @@ const PageCheckOut = ({
                         <span className="text-base leading-5 line-clamp-1">
                           {cartAddress?.addressLine1}
                         </span>
-                        <span className="text-xs text-red-500 text-start group-hover:underline underline-offset-2">{errorMessage}</span>
+                        <span className="text-xs text-red-500 text-start group-hover:underline underline-offset-2">
+                          {errorMessage}
+                        </span>
                       </p>
                     </p>
                     <RiArrowRightSLine className="size-5 text-neutral-500" />
@@ -663,8 +667,9 @@ const PageCheckOut = ({
                   className="gap-2"
                 >
                   {/*  Wallet */}
-                  {/* <FieldLabel
+                  <FieldLabel
                     htmlFor="wallet"
+                    onClick={() => setPaymentMethod("WALLET")}
                     className="bg-transparent! border-none!"
                   >
                     <Field
@@ -678,16 +683,17 @@ const PageCheckOut = ({
                           <Loader styles="size-4! text-neutral-400!" />
                         ) : (
                           <span className="text-base font-medium ml-1">
-                            {fmtCurrency(Number(balance))}
+                            {fmtCurrency(balance ?? "0")}
                           </span>
                         )}
                       </p>
                       <RadioGroupItem id="wallet" value="WALLET" />
                     </Field>
-                  </FieldLabel> */}
+                  </FieldLabel>
                   {/* Digital transfer */}
                   <FieldLabel
                     htmlFor="digitalTransfer"
+                    onClick={() => setPaymentMethod("DIGITAL_TRANSFER")}
                     className="bg-transparent! border-none!"
                   >
                     <Field

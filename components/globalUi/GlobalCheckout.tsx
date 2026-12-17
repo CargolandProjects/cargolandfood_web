@@ -36,6 +36,7 @@ import {
   RiLoader2Line,
   RiMapPinFill,
   RiRestaurant2Fill,
+  RiWallet3Fill,
 } from "react-icons/ri";
 import { useCheckoutPreview } from "@/lib/hooks/queries/useCheckoutFlow";
 import { Loader2, Minus, Plus } from "lucide-react";
@@ -46,7 +47,7 @@ import EmptyStateUi from "../EmptyStateUi";
 import { useSession } from "@/lib/hooks/useSession";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
-// import { useWalletBalance } from "@/lib/hooks/queries/useWallet";
+import { useWalletBalance } from "@/lib/hooks/queries/useWallet";
 import { useChargeWallet } from "@/lib/hooks/mutations/useChargeWallet";
 import { DeliveryType } from "@/lib/services/cart.service";
 import RestaurantNoteModal from "../orders/RestaurantNoteModal";
@@ -77,7 +78,7 @@ const GlobalCheckoutContent = ({
   const [showConfirmPickup, setShowConfirmPickup] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(
-    "DIGITAL_TRANSFER",
+    "WALLET",
   );
   const [isRemovingItemId, setIsRemovingItemId] = useState<string | null>(null);
   const { isAuthenticated } = useSession();
@@ -98,8 +99,8 @@ const GlobalCheckoutContent = ({
   const { mutate: makePayment, isPending: isMakingPayment } = useMakePayment();
   const { mutate: chargeWallet, isPending: isChargingWallet } =
     useChargeWallet();
-  // const { data: balance, isLoading: isBalanceLoading } =
-  //   useWalletBalance(isAuthenticated);
+  const { data: balance, isLoading: isBalanceLoading } =
+    useWalletBalance(isAuthenticated);
 
   const [pendingQuantities, setPendingQuantities] = useState<
     Record<string, number>
@@ -229,16 +230,17 @@ const GlobalCheckoutContent = ({
         chargeWallet(
           { cartId, description },
           {
-            onSuccess: (res) => {
-              const orderId = res.orderData.data.id;
-              openOrderSuccess({ preparationTime: "Soon", orderId });
+            onSuccess: () => {
+              // order id and est time not yet included n response
+              // const orderId = res.orderData.data.id;
+              // openOrderSuccess({ preparationTime: "Soon", orderId });
               setShowConfirmPickup(false);
               closeCheckout();
             },
           },
         );
     },
-    [paymentMethod, makePayment, chargeWallet, openOrderSuccess, closeCheckout],
+    [paymentMethod, makePayment, chargeWallet, closeCheckout],
   );
 
   // Handle place order
@@ -597,28 +599,27 @@ const GlobalCheckoutContent = ({
             </div>
 
             {/* Delivery vs Pickup */}
-            <div className="space-y-2">
-              <label className="flex items-center justify-between cursor-pointer">
+            <RadioGroup
+              value={deliveryType}
+              onValueChange={(v: DeliveryType) => setDeliveryType(v)}
+              className="gap-2"
+            >
+              <label
+                onClick={() => setDeliveryType("DELIVERY")}
+                className="flex items-center justify-between cursor-pointer select-none"
+              >
                 <span className="text-base leading-5">Delivery</span>
-                <RadioGroup
-                  value={deliveryType}
-                  onValueChange={(v: DeliveryType) => setDeliveryType(v)}
-                  className="contents"
-                >
-                  <RadioGroupItem value="DELIVERY" />
-                </RadioGroup>
+                <RadioGroupItem value="DELIVERY" />
               </label>
-              <label className="flex items-center justify-between cursor-pointer">
+
+              <label
+                onClick={() => setDeliveryType("PICKUP")}
+                className="flex items-center justify-between cursor-pointer select-none"
+              >
                 <span className="text-base leading-5">Pickup</span>
-                <RadioGroup
-                  value={deliveryType}
-                  onValueChange={(v: DeliveryType) => setDeliveryType(v)}
-                  className="contents"
-                >
-                  <RadioGroupItem value="PICKUP" />
-                </RadioGroup>
+                <RadioGroupItem value="PICKUP" />
               </label>
-            </div>
+            </RadioGroup>
 
             <Separator className="my-4 sm:my-6" />
 
@@ -663,8 +664,9 @@ const GlobalCheckoutContent = ({
                   className="gap-2"
                 >
                   {/*  Wallet */}
-                  {/* <FieldLabel
+                  <FieldLabel
                     htmlFor="wallet"
+                    onClick={() => setPaymentMethod("WALLET")}
                     className="bg-transparent! border-none!"
                   >
                     <Field
@@ -678,16 +680,17 @@ const GlobalCheckoutContent = ({
                           <Loader styles="size-4! text-neutral-400!" />
                         ) : (
                           <span className="text-base font-medium ml-1">
-                            {currency(Number(balance))}
+                            {fmtCurrency(balance ?? "0")}
                           </span>
                         )}
                       </p>
                       <RadioGroupItem id="wallet" value="WALLET" />
                     </Field>
-                  </FieldLabel> */}
+                  </FieldLabel>
                   {/* Digital transfer */}
                   <FieldLabel
                     htmlFor="digitalTransfer"
+                    onClick={() => setPaymentMethod("DIGITAL_TRANSFER")}
                     className="bg-transparent! border-none!"
                   >
                     <Field
