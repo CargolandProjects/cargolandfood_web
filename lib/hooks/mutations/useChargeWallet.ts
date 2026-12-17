@@ -7,24 +7,14 @@ export function useChargeWallet() {
   return useMutation({
     mutationFn: wallet.chargeWallet,
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["checkoutPreview"],
-      });
+    onSuccess: (res) => {
+      // The cart no longer exists — don't refetch the preview.
+      queryClient.invalidateQueries({ queryKey: ["checkoutPreview"] });
+      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["walletBalance"] });
 
-      queryClient.invalidateQueries({
-        queryKey: ["cart"],
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["orders"],
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["walletBalance"],
-      });
-
-      toast.success("Order placed successfully");
+      toast.success(res.message || "Order placed successfully");
     },
 
     onError: (error) => {

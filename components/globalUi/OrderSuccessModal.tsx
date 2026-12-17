@@ -5,6 +5,7 @@ import { RiTimeLine } from "react-icons/ri";
 import { Button } from "../ui/button";
 import { useUIStore } from "@/lib/stores/uiStore";
 import Image from "next/image";
+import { toast } from "sonner";
 
 interface OrderSuccessfulProps {
   closeCheckout?: (v: boolean) => void;
@@ -14,13 +15,16 @@ const OrderSuccessModal = ({ closeCheckout }: OrderSuccessfulProps) => {
   const open = useUIStore((s) => s.orderSuccess.open);
   const openOrderDetails = useUIStore((s) => s.openOrderDetails);
   const preparationTime = useUIStore(
-    (s) => s.orderSuccess.payload?.preparationTime
+    (s) => s.orderSuccess.payload?.preparationTime,
   );
   const orderId = useUIStore((s) => s.orderSuccess.payload?.orderId);
   const closeOrderSuccess = useUIStore((s) => s.closeOrderSuccess);
 
   const handleopenDetails = () => {
-    if (!orderId) return;
+    if (!orderId) {
+      toast.error("Order ID is missing");
+      return;
+    }
     openOrderDetails({ orderId, source: "general" });
     closeOrderSuccess();
   };
