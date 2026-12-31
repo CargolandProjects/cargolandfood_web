@@ -42,6 +42,7 @@ interface checkoutPreview {
   addressSnapShot?: Omit<AddressSnapshot, "setAddressDefault">;
   noteToRider?: string;
   noteToRestaurant?: string;
+  couponCod?: string;
 }
 
 interface CheckoutPreviewPayload {

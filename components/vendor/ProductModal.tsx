@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { RiAddFill, RiLoader2Line, RiSubtractFill } from "react-icons/ri";
+import {
+  RiAddFill,
+  RiLoader2Line,
+  RiSubtractFill,
+  RiGiftLine,
+} from "react-icons/ri";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { Separator } from "../ui/separator";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
@@ -9,12 +14,11 @@ import { Button } from "../ui/button";
 import { X } from "lucide-react";
 import { Menu } from "@/lib/services/vendors.service";
 import { useUpdateCart } from "@/lib/hooks/mutations/useMutateCart";
-import { fallbackImg } from "@/lib/utils";
+import { fallbackImg, fmtCurrency } from "@/lib/utils";
 import { useSession } from "@/lib/hooks/useSession";
 import { toast } from "sonner";
 import useAuthFlow from "@/lib/stores/authFlowStore";
 import Image from "next/image";
-import { cld } from "@/lib/utils/cloudinary";
 
 interface ProductModalProps {
   menu: Menu;
@@ -32,22 +36,32 @@ const ProductModal = ({
   const { description, id, uploadImageUrl, name, price } = menu;
   const { isAuthenticated } = useSession();
   const openAuth = useAuthFlow((s) => s.openAuth);
-
   const { mutate, isPending } = useUpdateCart();
 
-  // State for main item quantity
   const [quantity, setQuantity] = useState(1);
-
-  // State for selected size (radio button)
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
-
-  // State for addons: { addonId: quantity }
-  // If quantity is 0 or undefined, addon is not selected
   const [selectedAddons, setSelectedAddons] = useState<Record<string, number>>(
     {},
   );
 
-  // Handle addon quantity changes
+  // Promotion — mirrors the card math exactly
+  const percentageValue =
+    (menu.PromotionItem || [])[0]?.promotion.percentageValue ?? 0;
+  const isPromoted = percentageValue > 0;
+  const discountMultiplier = isPromoted ? 1 - percentageValue / 100 : 1;
+
+  const listPrice = parseFloat(price);
+  const discountedBasePrice = listPrice * discountMultiplier;
+
+  const selectedSizeData = selectedSize
+    ? menu.sizes?.find((s) => s.id === selectedSize)
+    : null;
+  const selectedSizeListPrice = selectedSizeData
+    ? parseFloat(selectedSizeData.price)
+    : 0;
+  const selectedSizeDiscountedPrice =
+    selectedSizeListPrice * discountMultiplier;
+
   const handleAddonIncrease = (addonId: string) => {
     setSelectedAddons((prev) => ({
       ...prev,
@@ -59,46 +73,28 @@ const ProductModal = ({
     setSelectedAddons((prev) => {
       const currentQty = prev[addonId] || 0;
       if (currentQty <= 1) {
-        // Remove addon if quantity becomes 0
         const newAddons = { ...prev };
         delete newAddons[addonId];
         return newAddons;
       }
-      return {
-        ...prev,
-        [addonId]: currentQty - 1,
-      };
+      return { ...prev, [addonId]: currentQty - 1 };
     });
   };
 
-  const getAddonQuantity = (addonId: string) => {
-    return selectedAddons[addonId] || 0;
-  };
+  const getAddonQuantity = (addonId: string) => selectedAddons[addonId] || 0;
 
-  // Handle main quantity changes
-  const handleQuantityIncrease = () => {
-    setQuantity((prev) => prev + 1);
-  };
-
-  const handleQuantityDecrease = () => {
+  const handleQuantityIncrease = () => setQuantity((prev) => prev + 1);
+  const handleQuantityDecrease = () =>
     setQuantity((prev) => Math.max(1, prev - 1));
-  };
 
-  // Calculate total price for display
+  // Total shown to the user. Size replaces base; addons compound (undiscounted).
   const calculateTotal = () => {
-    let basePrice = parseFloat(price);
+    const effectiveBasePrice = selectedSizeData
+      ? selectedSizeDiscountedPrice
+      : discountedBasePrice;
 
-    // Add size price if selected
-    if (selectedSize) {
-      const size = menu.sizes?.find((s) => s.id === selectedSize);
-      if (size) {
-        basePrice = parseFloat(size.price);
-      }
-    }
+    let total = effectiveBasePrice * quantity;
 
-    let total = basePrice * quantity;
-
-    // Add addons prices
     Object.entries(selectedAddons).forEach(([addonId, qty]) => {
       const addon = menu.addons?.find((a) => a.id === addonId);
       if (addon && qty > 0) {
@@ -109,7 +105,6 @@ const ProductModal = ({
     return total;
   };
 
-  // Handle add to cart
   const handleAddToCart = () => {
     if (!isAuthenticated) {
       toast.error("Please signin to add item to cart");
@@ -117,19 +112,13 @@ const ProductModal = ({
       return;
     }
 
-    // Get selected size details
-    const selectedSizeData = selectedSize
-      ? menu.sizes?.find((s) => s.id === selectedSize)
-      : null;
-
+    // Send ORIGINAL (list) price — backend computes `discountApplied`.
     const basePrice = selectedSizeData
       ? parseFloat(selectedSizeData.price)
       : parseFloat(price);
 
-    // Build addons payload (only include addons with quantity > 0)
     const addonsPayload = Object.entries(selectedAddons)
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      .filter(([_, qty]) => qty > 0)
+      .filter(([, qty]) => qty > 0)
       .map(([addonId, qty]) => {
         const addon = menu.addons?.find((a) => a.id === addonId);
         if (!addon) return null;
@@ -139,10 +128,10 @@ const ProductModal = ({
           addonImg: addon.addonImage,
           price: parseFloat(addon.price),
           quantity: qty,
-          action: "SET" as const, // Add the required action field
+          action: "SET" as const,
         };
       })
-      .filter((addon) => addon !== null); // Remove nulls and fix type
+      .filter((addon) => addon !== null);
 
     mutate(
       {
@@ -151,7 +140,7 @@ const ProductModal = ({
           menuName: name!,
           description,
           unitPrice: basePrice.toString(),
-          quantity: quantity,
+          quantity,
           menuImg: uploadImageUrl,
           action: "SET",
           currency: "NGN",
@@ -164,11 +153,10 @@ const ProductModal = ({
       },
       {
         onSuccess: () => {
-          // Reset state and close modal on success
           setQuantity(1);
           setSelectedAddons({});
           setSelectedSize(null);
-          handleSelect?.(id!); // Close modal
+          handleSelect?.(id!);
         },
       },
     );
@@ -188,6 +176,14 @@ const ProductModal = ({
             fill
             onError={(e) => fallbackImg(e, "/fallback_vendor.webp")}
           />
+          {isPromoted && (
+            <div className="absolute top-4 left-4 rounded-full flex items-center gap-1 py-0.5 px-2 bg-white">
+              <RiGiftLine className="size-3 text-primary" />
+              <p className="font-medium text-xs text-primary">
+                {percentageValue}% Off
+              </p>
+            </div>
+          )}
           <Button
             onClick={() => handleSelect?.(id!)}
             variant="link"
@@ -205,12 +201,26 @@ const ProductModal = ({
             <p className="text-neutral-600 text-xs leading-4 mt-1">
               {description}
             </p>
-            <p className=" leading-5 mt-1.5 flex items-center gap-[3px]">
-              from{" "}
-              <span className="text-base">
-                ₦{Number(price).toLocaleString()}
-              </span>
-            </p>
+
+            {/* Price — shows discount like the card does */}
+            {isPromoted ? (
+              <p className="leading-5 mt-1.5 flex items-center gap-2">
+                from{" "}
+                <span className="text-base font-medium">
+                  {fmtCurrency(Math.round(discountedBasePrice).toString())}
+                </span>
+                <span className="text-sm text-neutral-500 line-through">
+                  ₦{Math.round(listPrice).toLocaleString()}
+                </span>
+              </p>
+            ) : (
+              <p className="leading-5 mt-1.5 flex items-center gap-[3px]">
+                from{" "}
+                <span className="text-base">
+                  ₦{Number(price).toLocaleString()}
+                </span>
+              </p>
+            )}
           </div>
 
           {menu.sizes && menu.sizes.length > 0 && (
@@ -223,18 +233,41 @@ const ProductModal = ({
                   value={selectedSize}
                   onValueChange={setSelectedSize}
                 >
-                  {menu.sizes.map((size) => (
-                    <div key={size.id} className="flex justify-between">
-                      <div className="flex-1 grid grid-cols-[2fr_1fr] 200 max-w-[180px]">
-                        <p>{size.name}</p>
-                        <p className="text-xs text-neutral-600">
-                          + ₦{Number(size.price).toLocaleString()}
-                        </p>
-                      </div>
+                  {menu.sizes.map((size) => {
+                    const sizeList = parseFloat(size.price);
+                    const sizeDisc = sizeList * discountMultiplier;
+                    const sizePriceToShow = isPromoted ? sizeDisc : sizeList;
 
-                      <RadioGroupItem value={size.id} id={size.id} />
-                    </div>
-                  ))}
+                    return (
+                      <div
+                        key={size.id}
+                        className="grid grid-cols-3 items-center gap-4"
+                      >
+                        <p className="truncate">{size.name}</p>
+
+                        <div className="flex items-center gap-2 text-xs">
+                          <span
+                            className={
+                              isPromoted
+                                ? "font-medium text-neutral-800"
+                                : "text-neutral-600"
+                            }
+                          >
+                            ₦{Math.round(sizePriceToShow).toLocaleString()}
+                          </span>
+                          {isPromoted && (
+                            <span className="text-neutral-400 line-through">
+                              ₦{Math.round(sizeList).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex justify-end">
+                          <RadioGroupItem value={size.id} id={size.id} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </RadioGroup>
               </div>
             </>
@@ -243,7 +276,6 @@ const ProductModal = ({
           {menu.addons && menu.addons.length > 0 && (
             <>
               <Separator className="my-4" />
-
               <div className="mt-4 mb-4">
                 <h3 className="text-lg leading-6">Extras</h3>
                 <div className="space-y-5 mt-5">
@@ -253,6 +285,7 @@ const ProductModal = ({
                       <div key={addon.id} className="flex justify-between">
                         <div className="flex-1 grid grid-cols-[2fr_1fr] 200 max-w-[180px]">
                           <p>{addon.name}</p>
+                          {/* Addons compound — keep "+" prefix, not discounted */}
                           <p className="text-xs text-neutral-600">
                             + ₦{Number(addon.price).toLocaleString()}
                           </p>
@@ -314,7 +347,7 @@ const ProductModal = ({
             {isPending ? (
               <RiLoader2Line className="size-5 animate-spin" />
             ) : (
-              `Order Item - ₦${calculateTotal().toLocaleString()}`
+              `Order Item - ₦${Math.round(calculateTotal()).toLocaleString()}`
             )}
           </Button>
         </div>
