@@ -37,6 +37,7 @@ function CouponModal({
 
   // Keep input synced when a radio option is chosen
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCode(selected);
   }, [selected]);
 
@@ -54,7 +55,7 @@ function CouponModal({
         </DialogHeader>
 
         {/* Body */}
-        <div className="mt-6 sm:mt-8 pb-4.5 px-7">
+        <div className="mt-6 sm:mt-8 pb-4.5 ">
           <div className="w-full ">
             <label htmlFor="coupon" className="text-sm font-medium">
               Enter Coupon Code
