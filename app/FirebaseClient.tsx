@@ -1,16 +1,11 @@
 "use client";
 
 import { initializeApp } from "firebase/app";
-import {
-  getMessaging,
-  getToken,
-  onMessage,
-  // onRegistered,
-  // register,
-} from "firebase/messaging";
+import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { notification } from "@/lib/services/notification.service";
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -22,32 +17,57 @@ const firebaseConfig = {
   measurementId: process.env.NEXT_PUBLIC_MEASUREMENT_ID,
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
-// Initialize Firebase Cloud Messaging and get a reference to the service
 export const messaging = getMessaging(app);
 
 export const generateToken = async () => {
-  // Notification.requestPermission();
   const token = await getToken(messaging, {
     vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
   });
   notification.registerDevice(token);
-  // console.log("Notification Token:", token);s
 };
 
+// FCM messages can carry a navigation target in several places depending on
+// how the backend was wired. Check all the common ones.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractUrl(payload: any): string | null {
+  return (
+    payload?.data?.url ??
+    payload?.data?.link ??
+    payload?.data?.clickAction ??
+    payload?.data?.click_action ??
+    payload?.fcmOptions?.link ??
+    payload?.notification?.click_action ??
+    payload?.notification?.clickAction ??
+    null
+  );
+}
+
 const FirebaseClient = () => {
+  const router = useRouter();
+
   useEffect(() => {
     generateToken();
+
     const unSubscribe = onMessage(messaging, (payload) => {
-      toast.info(payload.notification?.title, {
-        description: payload.notification?.body,
+      const title = payload.notification?.title || "New notification";
+      const body = payload.notification?.body;
+      const url = extractUrl(payload);
+
+      toast.info(title, {
+        description: body,
+        duration: url ? 8000 : 5000,
+        action: url
+          ? {
+              label: "Open",
+              onClick: () => router.push(url),
+            }
+          : undefined,
       });
-      // console.log("Notification received. ", payload.notification?.body);
     });
 
     return () => unSubscribe();
-  }, []);
+  }, [router]);
 
   return null;
 };
