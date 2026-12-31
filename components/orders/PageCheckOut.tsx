@@ -136,6 +136,7 @@ const PageCheckOut = ({
     deliveryFee = "0",
     serviceFee = "0",
     discountTotal = "0",
+    couponDiscount = "0",
     total = "0",
   } = checkoutData || {};
 
@@ -359,6 +360,11 @@ const PageCheckOut = ({
       coupon: {
         open: showCoupon,
         onOpenChange: setShowCoupon,
+        vendorId,
+        deliveryType,
+        initialCode:
+          (checkoutData?.cart as { couponCode?: string } | undefined)
+            ?.couponCode ?? "",
       },
       gift: {
         open: showGift,
@@ -384,8 +390,7 @@ const PageCheckOut = ({
     }),
     [
       showRiderNote,
-      checkoutData?.cart.noteToRider,
-      checkoutData?.cart.noteToRestaurant,
+      checkoutData?.cart,
       vendorId,
       deliveryType,
       showRestaurantNote,
@@ -754,6 +759,13 @@ const PageCheckOut = ({
                   <span className="text-sm leading-4.5">Discounts</span>
                   <span>{fmtCurrency(discountTotal)}</span>
                 </div>
+
+                {Number(couponDiscount) > 0 && (
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-sm leading-4.5">Coupon</span>
+                    <span>{fmtCurrency(couponDiscount)}</span>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between text-sm font-medium mt-4">
                   <span className="text-base font-medium ">Total</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -8,55 +8,63 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { useEffect, useState } from "react";
 import { Input } from "../ui/input";
+import { useUpdateCheckout } from "@/lib/hooks/mutations/useUpdateCheckout";
+import { DeliveryType } from "@/lib/services/cart.service";
+import { toast } from "sonner";
+import { RiLoader2Line } from "react-icons/ri";
 
 interface CouponModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onApply?: (code: string) => void;
+  vendorId: string;
+  deliveryType: DeliveryType;
+  initialCode?: string;
 }
-
-const PRESET_COUPONS = [
-  { code: "PIZZA10", description: "Get 10% off on any pizza order." },
-  { code: "WELCOME50", description: "50% off your first order!" },
-  { code: "WEEKEND5", description: "Save $5 on orders over $25 this weekend." },
-  { code: "EXTRA20", description: "20% off on orders above $30." },
-] as const;
-
 
 function CouponModal({
   open,
   onOpenChange,
-  onApply,
+  vendorId,
+  deliveryType,
+  initialCode = "",
 }: CouponModalProps) {
-  const [selected, setSelected] = useState<string>("WELCOME50");
-  const [code, setCode] = useState<string>("WELCOME50");
-
-  // Keep input synced when a radio option is chosen
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCode(selected);
-  }, [selected]);
+  const { mutate, isPending } = useUpdateCheckout();
+  const [code, setCode] = useState(initialCode);
 
   const handleApply = () => {
-    if (!code?.trim()) return onOpenChange(false);
-    onApply?.(code);
-    onOpenChange(false);
+    const trimmed = code.trim();
+    if (!trimmed) {
+      toast.error("Please enter a coupon code");
+      return;
+    }
+    if (!vendorId) return;
+
+    mutate(
+      { vendorId, payload: { deliveryType, couponCode: trimmed } },
+      {
+        onSuccess: () => {
+          toast.success("Coupon applied successfully");
+          onOpenChange(false);
+        },
+        onError: (error: Error & { message?: string }) => {
+          toast.error(error?.message || "Invalid or expired coupon code");
+        },
+      },
+    );
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="dialog hide-scrollbar">
+      <DialogContent className="dialog min-h-auto! hide-scrollbar">
         <DialogHeader className="sm:dialog-t mt-4">
-          <DialogTitle className="dialog-title max-sm:text-lg! max-sm:leading-6! text-center">Coupon</DialogTitle>
+          <DialogTitle className="dialog-title max-sm:text-lg! max-sm:leading-6! text-center">
+            Coupon
+          </DialogTitle>
         </DialogHeader>
 
-        {/* Body */}
-        <div className="mt-6 sm:mt-8 pb-4.5 ">
-          <div className="w-full ">
+        <div className="mt-6 sm:mt-8 pb-4.5">
+          <div className="w-full">
             <label htmlFor="coupon" className="text-sm font-medium">
               Enter Coupon Code
             </label>
@@ -64,49 +72,27 @@ function CouponModal({
               id="coupon"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="DRKEYZ"
-              className="w-full mt-1 px-3 py-2.5 h-10 text-sm font-medium rounded-button bg-neutral-100  placeholder:text-[#8A8F98] focus-visible:ring-0"
+              placeholder="Enter coupon code"
+              className="w-full mt-1 px-3 py-2.5 h-10 text-sm font-medium rounded-button bg-neutral-100 placeholder:text-[#8A8F98] focus-visible:ring-0"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleApply();
+                }
+              }}
             />
           </div>
 
-          {/* Divider */}
-          <Separator className="my-6" />
-
-          {/* Preset options list */}
-          <div className="w-full pb-8">
-            <p className="px-2 text-sm font-medium text-neutral-600">
-              Select from these
-            </p>
-            <RadioGroup
-              value={selected}
-              onValueChange={(v) => setSelected(v)}
-              className="mt-4 gap-4"
-            >
-              {PRESET_COUPONS.map((opt) => (
-                <label
-                  key={opt.code}
-                  className="flex w-full cursor-pointer bg-neutral-100 items-center gap-3 rounded-md px-4 py-3"
-                >
-                  <div className="flex-1 max-w-[275px] space-y-1">
-                    <div className="text-xs font-normal text-neutral-600 line-clamp-1">
-                      {opt.code}
-                    </div>
-                    <div className="text-base font-normal line-clamp-1">
-                      {opt.description}
-                    </div>
-                  </div>
-                  <RadioGroupItem value={opt.code} />
-                </label>
-              ))}
-            </RadioGroup>
-          </div>
-
-          {/* Primary button: 327x48 */}
           <Button
-            className="submit-btn"
+            className="submit-btn mt-8"
             onClick={handleApply}
+            disabled={isPending}
           >
-            ADD COUPON
+            {isPending ? (
+              <RiLoader2Line className="size-5 animate-spin" />
+            ) : (
+              "ADD COUPON"
+            )}
           </Button>
         </div>
       </DialogContent>
