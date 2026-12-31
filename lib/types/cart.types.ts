@@ -77,6 +77,10 @@ export interface CheckoutPreview {
   totalItemPrices: string;
   subtotal: string;
   discountTotal: string;
+  subtotalAfterItemDiscounts: string;
+  couponDiscount: string;
+  freeDeliveryDiscount: number;
+  isFreeDelivery: boolean;
   deliveryFee: string; // Can be "NaN" from backend
   serviceFee: string;
   total: string; // Can be "NaN" from backend
