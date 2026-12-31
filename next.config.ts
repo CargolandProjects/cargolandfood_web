@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    unoptimized: true, // Disable Next.js image optimization
+    // unoptimized: true, // Disable Next.js image optimization
     remotePatterns: [
       {
         protocol: 'https',
